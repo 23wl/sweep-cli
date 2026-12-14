@@ -2,7 +2,16 @@
 
 Sort the top-level files in one folder by extension and optionally by modification month. Run `sweep` for the interactive menu or pass flags for a noninteractive command.
 
-## Install
+## Download & Install (Windows)
+
+Open [GitHub Releases](https://github.com/23wl/sweep-cli/releases/latest) and choose one download under **Assets** for 64-bit Windows. Neither download requires Rust.
+
+- **Recommended — `sweep-setup.exe`**. Double-click the installer and choose **Install for me only** to install without administrator access. You can also install for all users with administrator approval. Open **Sweep CLI** from Start or the optional desktop shortcut. To run `sweep` by name, open a new terminal.
+- **Portable — `sweep-windows-x64.exe`**. Save the file anywhere and double-click it to open the same menu. You can rename it to `sweep.exe`. It leaves PATH and shortcuts unchanged.
+
+Paste the folder you want to organize and press Enter. Choose **1** to preview the moves before confirming.
+
+### Install with Cargo (Rust developers)
 
 From the project directory with a recent stable Rust toolchain and Cargo installed, run
 
@@ -71,3 +80,9 @@ cargo fmt --check
 cargo test
 cargo clippy --all-targets -- -D warnings
 ~~~
+
+### Build and release for Windows
+
+On x64 Windows, run `.\build-installer.ps1` in PowerShell. It builds `target/release/sweep.exe` and copies it to `dist/sweep-windows-x64.exe`. With Inno Setup 6.3 or newer installed, it also creates `dist/sweep-setup.exe`. Pass `-RequireInstaller` to fail if the compiler is missing.
+
+Push a version tag such as `v0.1.0` to test, build and publish both files on GitHub Releases. To rebuild an existing tag, select **Actions → Windows release → Run workflow** and enter the tag name.

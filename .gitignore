@@ -1,4 +1,5 @@
 /target/
+/dist/
 .sweep-manifest.json
 .sweep.lock
 .sweep.toml

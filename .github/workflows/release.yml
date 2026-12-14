@@ -1,0 +1,50 @@
+name: Windows release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to release (e.g. v0.1.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
+          persist-credentials: false
+
+      - name: Test sweep
+        run: cargo test --locked
+
+      - name: Install Inno Setup
+        run: choco install innosetup -y
+
+      - name: Build portable executable and installer
+        run: ./build-installer.ps1 -RequireInstaller
+
+      - name: Publish Windows downloads
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          fail_on_unmatched_files: true
+          files: |
+            dist/sweep-setup.exe
+            dist/sweep-windows-x64.exe
+          body: |
+            ## Download Sweep for Windows (x64)
+
+            Choose one file under **Assets**. Neither requires Rust.
+
+            - **sweep-setup.exe** (recommended) — Run the installer, then open **Sweep CLI** from Start. You can also type `sweep` in a new terminal.
+            - **sweep-windows-x64.exe** (portable) — Save the file anywhere and double-click it to open the menu without installing.
+
+            Paste the folder you want to organize, press Enter, and choose **1** to preview the moves. Press **Y** to confirm or **N** to cancel.
