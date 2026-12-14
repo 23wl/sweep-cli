@@ -1,0 +1,9 @@
+/target/
+.sweep-manifest.json
+.sweep.lock
+.sweep.toml
+.env
+.env.*
+/test-data/
+/sandbox/
+*.local.toml
