@@ -22,6 +22,9 @@ jobs:
           ref: refs/tags/${{ inputs.tag || github.ref_name }}
           persist-credentials: false
 
+      - name: Check desktop and CLI
+        run: cargo check --locked --all-targets
+
       - name: Test sweep
         run: cargo test --locked
 
@@ -38,13 +41,13 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             dist/sweep-setup.exe
-            dist/sweep-windows-x64.exe
+            dist/sweep.exe
           body: |
             ## Download Sweep for Windows (x64)
 
             Choose one file under **Assets**. Neither requires Rust.
 
-            - **sweep-setup.exe** (recommended) — Run the installer, then open **Sweep CLI** from Start. You can also type `sweep` in a new terminal.
-            - **sweep-windows-x64.exe** (portable) — Save the file anywhere and double-click it to open the menu without installing.
+            - **sweep-setup.exe** installs Sweep with a Start menu shortcut and CLI access on PATH.
+            - **sweep.exe** runs directly. Double-click to open the dashboard or pass --help in a terminal.
 
-            Paste the folder you want to organize, press Enter, and choose **1** to preview the moves. Press **Y** to confirm or **N** to cancel.
+            Drop a folder onto Sweep to preview moves. Review the list before selecting Sweep Now.

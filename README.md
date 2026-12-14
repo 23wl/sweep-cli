@@ -1,49 +1,40 @@
-# sweep
+# Sweep
 
-Sort the top-level files in one folder by extension and optionally by modification month. Run `sweep` for the interactive menu or pass flags for a noninteractive command.
+Sweep organizes the top-level files in one folder by type and optionally by modification month. Double-click **Sweep** to open the desktop dashboard. Pass flags to the same executable for command-line use.
 
-## Download & Install (Windows)
+![Sweep dashboard with a sample Downloads folder](docs/dashboard.png)
 
-Open [GitHub Releases](https://github.com/23wl/sweep-cli/releases/latest) and choose one download under **Assets** for 64-bit Windows. Neither download requires Rust.
+## Windows x64
 
-- **Recommended — `sweep-setup.exe`**. Double-click the installer and choose **Install for me only** to install without administrator access. You can also install for all users with administrator approval. Open **Sweep CLI** from Start or the optional desktop shortcut. To run `sweep` by name, open a new terminal.
-- **Portable — `sweep-windows-x64.exe`**. Save the file anywhere and double-click it to open the same menu. You can rename it to `sweep.exe`. It leaves PATH and shortcuts unchanged.
+Open **dist/sweep.exe** or run **dist/sweep-setup.exe** after building locally. Published builds are listed under **Assets** on [GitHub Releases](https://github.com/23wl/sweep-cli/releases/latest). Older releases may still use the console menu.
 
-Paste the folder you want to organize and press Enter. Choose **1** to preview the moves before confirming.
+- **sweep-setup.exe** adds a Start menu shortcut, an optional desktop shortcut and CLI access in new terminals. Choose a per-user installation to install without administrator access.
+- **sweep.exe** runs directly without installation. The release build opens without a console window.
 
-### Install with Cargo (Rust developers)
+## Dashboard
 
-From the project directory with a recent stable Rust toolchain and Cargo installed, run
+1. Choose Downloads, Desktop, Documents or **Browse Folder...**, or drop a folder anywhere on Sweep. The dashboard starts with a read-only preview.
+2. Review the category counts and planned moves. **Group by Date** adds a YYYY-MM subfolder using the modification time in UTC. Hover a row to see its full destination. **Preview** refreshes the list.
+3. Search by filename or destination. Clear the search before selecting **Sweep Now**, which applies the entire preview. Files arriving after preview stay in place until the next scan unless Auto-Watch is enabled.
+4. **Undo Last Sweep** immediately restores the most recent batch in this folder. Hover the status bar to see recent messages.
 
-~~~sh
-cargo install --path .
-sweep --help
-~~~
+## Advanced & Rules
 
-For a preview without installing, use `cargo run -- --path ./Downloads`. Omit `--path` to scan the current directory. Check the working directory before executing, especially inside a source checkout.
+![Default categories and a custom rule for JAR files](docs/rules.png)
 
-## SWEEP-CLI interactive menu
+Enter an extension such as **jar** and a folder such as **Mods**, then choose **Save rule**. The rule applies to the dashboard, Auto-Watch and CLI. Saving the same extension replaces its mapping. **Delete** restores the default. Folder names may contain letters, digits, spaces, underscores and hyphens. Rules are stored in %APPDATA%\sweep\sweep-rules.json on Windows. Changing a rule leaves earlier moves undoable.
 
-Double-click `sweep.exe` in Explorer or run `sweep` without arguments. The ASCII banner shows **SWEEP-CLI** with `developed by 23wl` centered below it.
+## Auto-Watch and the Windows tray
 
-Paste a folder path using Explorer's **Copy as path**, type it, or press Enter for the current directory. Sweep strips surrounding double quotes and whitespace and asks again if the path is missing or points to a file. Check the displayed folder before choosing an action.
+Enable **Auto-Watch Folder** to move new or changed files automatically. Sweep takes a snapshot when enabled or resumed, leaving existing unchanged files alone. It polls every half second and waits for two seconds of stable size and modification time. It retries busy files and skips partial downloads. A long pause in an unlocked download can look like completion.
 
-| Key | Action |
-| --- | --- |
-| 1 | Preview & Sort by File Type (recommended) |
-| 2 | Preview & Sort by File Type + Date (`YYYY-MM` subfolders) |
-| 3 | Instant Sort by File Type |
-| 4 | Instant Sort by File Type + Date |
-| 5 | Undo Last Sweep using `.sweep-manifest.json` |
-| 6 | Exit |
+Minimize to keep watching from the Windows tray. Use **Open Sweep**, **Pause/Resume Auto-Watch** or **Quit** from the tray menu. Changing folders or undoing stops the watcher. Closing the window exits Sweep. Watching starts off each time the app launches.
 
-Type a number and press Enter. For options 1 and 2, enter **Y** to apply the displayed moves or **N** or Enter to cancel. New files that arrive during confirmation stay put. Options 3 through 5 run immediately without confirmation.
+**Each automatic batch replaces the previous undo record.** Pause watching before reviewing an undo.
 
-Sweep shows how many files it previewed or moved, then pauses. Type **M** and press Enter to return to the menu for the same folder, or just press Enter to exit.
+## Command line
 
-## Direct CLI flags
-
-Any flag skips the menu. Use `--path DIR` to select a folder and `--by-date` for monthly grouping. Both sort and `--undo` preview by default. Use `--dry-run` to request that explicitly or `--execute` to apply changes. For scripts that previously ran bare `sweep`, use `sweep --dry-run`.
+Any flag selects CLI mode. The default path is the current directory. Sort and undo both preview unless you pass --execute. For Windows shells that return immediately for GUI executables, pipe output to Out-Host in PowerShell to wait for completion.
 
 ~~~sh
 sweep --path ./Downloads --by-date --dry-run
@@ -73,16 +64,17 @@ A photo modified in March 2026 goes to `Images/2026-03/photo.jpg` with `--by-dat
 - Each nonempty execution replaces `.sweep-manifest.json` in the selected folder before moving files. Only the latest plan is retained. A successful undo removes the log and leaves empty folders in place. Undo reads the date setting from the log.
 - A batch can stop partway through. Inspect the log and preview undo before another sweep. An interruption between linking and unlinking can leave both names present. If `.sweep.lock` remains after a crash, remove it only after confirming no sweep is running in that folder.
 
-## Development
+## Build locally
 
-~~~sh
+Use a recent stable Rust MSVC toolchain with the Windows SDK. Install Inno Setup 6.3 or newer to build the installer.
+
+~~~powershell
 cargo fmt --check
-cargo test
-cargo clippy --all-targets -- -D warnings
+cargo check --locked
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
+cargo build --release --locked
+.\build-installer.ps1 -RequireInstaller
 ~~~
 
-### Build and release for Windows
-
-On x64 Windows, run `.\build-installer.ps1` in PowerShell. It builds `target/release/sweep.exe` and copies it to `dist/sweep-windows-x64.exe`. With Inno Setup 6.3 or newer installed, it also creates `dist/sweep-setup.exe`. Pass `-RequireInstaller` to fail if the compiler is missing.
-
-Push a version tag such as `v0.1.0` to test, build and publish both files on GitHub Releases. To rebuild an existing tag, select **Actions → Windows release → Run workflow** and enter the tag name.
+The Rust desktop app uses eframe and egui, the native rfd picker and tray-icon on Windows. The build script copies the release binary into dist and compiles installer/sweep.iss locally.

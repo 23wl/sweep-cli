@@ -1,6 +1,10 @@
 #![forbid(unsafe_code)]
 mod files;
+mod rules;
+mod watch;
+pub use files::DEFAULTS;
 use files::*;
+pub use rules::Rules;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
@@ -9,6 +13,7 @@ use std::{
     path::{Path, PathBuf},
 };
 use tempfile::NamedTempFile;
+pub use watch::Watch;
 
 const LOG: &str = ".sweep-manifest.json";
 
@@ -26,6 +31,8 @@ struct Manifest {
 #[serde(deny_unknown_fields)]
 struct Entry {
     name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    folder: Option<String>,
     suffix: u32,
     bytes: u64,
     modified_ns: i128,
@@ -34,7 +41,9 @@ impl Entry {
     fn directory(&self, root: &Path, dated: bool, create: bool) -> io::Result<PathBuf> {
         let cat =
             category(&self.name).ok_or_else(|| io::Error::other("invalid manifest filename"))?;
-        let mut dir = root.join(cat);
+        let folder = self.folder.as_deref().unwrap_or(cat);
+        rules::validate_folder(folder)?;
+        let mut dir = root.join(folder);
         check_dir(&dir, create)?;
         if dated {
             dir.push(month(self.modified_ns)?);
@@ -70,7 +79,7 @@ fn available(
     Err(io::Error::other("no available filename"))
 }
 
-fn organize(root: &Path, dated: bool) -> io::Result<Vec<Action>> {
+fn organize(root: &Path, dated: bool, rules: &Rules) -> io::Result<Vec<Action>> {
     // Explorer may launch sweep.exe from the folder being organized.
     let executable = std::env::current_exe()?.canonicalize()?;
     let mut entries = fs::read_dir(root)?.collect::<io::Result<Vec<_>>>()?;
@@ -95,6 +104,7 @@ fn organize(root: &Path, dated: bool) -> io::Result<Vec<Action>> {
             continue;
         }
         let mut entry = Entry {
+            folder: rules.lookup(Path::new(&name)),
             name,
             suffix: 0,
             bytes: m.len(),
@@ -188,30 +198,63 @@ fn display(actions: &[Action]) -> io::Result<()> {
     Ok(())
 }
 
-/// Only apply the exact moves shown before confirmation, even if new files arrive.
-pub fn preview_sort(
-    root: &Path,
+pub struct Plan {
+    root: PathBuf,
     dated: bool,
-    confirm: impl FnOnce() -> io::Result<bool>,
-) -> io::Result<()> {
-    let actions = organize(root, dated)?;
-    display(&actions)?;
-    println!("Preview: {} file(s) to move.", actions.len());
-    if actions.is_empty() || !confirm()? {
-        println!("No files moved.");
-        return Ok(());
+    actions: Vec<Action>,
+}
+impl Plan {
+    pub fn scan(root: &Path, dated: bool, rules: &Rules) -> io::Result<Self> {
+        Ok(Self {
+            root: root.into(),
+            dated,
+            actions: organize(root, dated, rules)?,
+        })
     }
-    let _lock = acquire_lock(root)?;
-    for action in &actions {
-        action.entry.directory(root, dated, false)?;
-        verify(action)?;
-        if metadata(&action.to)?.is_some() {
-            return Err(io::Error::other(
-                "Destination changed. Please preview again.",
-            ));
+    pub fn rows(&self) -> impl ExactSizeIterator<Item = (&str, &Path)> {
+        self.actions.iter().map(|a| {
+            (
+                a.entry.name.as_str(),
+                a.to.strip_prefix(&self.root).unwrap(),
+            )
+        })
+    }
+    pub fn execute(&self) -> io::Result<usize> {
+        let Self {
+            root,
+            dated,
+            actions,
+        } = self;
+        let dated = *dated;
+        if actions.is_empty() {
+            return Ok(0);
         }
+        let _lock = acquire_lock(root)?;
+        for action in actions {
+            action.entry.directory(root, dated, false)?;
+            verify(action)?;
+            if metadata(&action.to)?.is_some() {
+                return Err(io::Error::other(
+                    "Destination changed. Please preview again.",
+                ));
+            }
+        }
+        apply(root, dated, false, actions)?;
+        Ok(actions.len())
     }
-    apply(root, dated, false, &actions)
+}
+
+pub fn undo(root: &Path) -> io::Result<usize> {
+    let _lock = acquire_lock(root)?;
+    let log =
+        read_log(&root.join(LOG))?.ok_or_else(|| io::Error::other("no sweep manifest found"))?;
+    let dated = log.by_date;
+    let actions = restore(root, log)?;
+    for a in &actions {
+        verify(a)?;
+    }
+    apply(root, dated, true, &actions)?;
+    Ok(actions.len())
 }
 
 /// Preview or apply one top-level sweep or undo. Preview performs no writes.
@@ -224,7 +267,7 @@ pub fn run(root: &Path, by_date: bool, undo: bool, execute: bool) -> io::Result<
         dated = log.by_date;
         restore(root, log)?
     } else {
-        organize(root, dated)?
+        organize(root, dated, &Rules::load()?)?
     };
     display(&actions)?;
     if !execute {
@@ -234,7 +277,9 @@ pub fn run(root: &Path, by_date: bool, undo: bool, execute: bool) -> io::Result<
         );
         return Ok(());
     }
-    apply(root, dated, undo, &actions)
+    apply(root, dated, undo, &actions)?;
+    println!("Moved {} file(s).", actions.len());
+    Ok(())
 }
 
 fn apply(root: &Path, dated: bool, undo: bool, actions: &[Action]) -> io::Result<()> {
@@ -274,7 +319,6 @@ fn apply(root: &Path, dated: bool, undo: bool, actions: &[Action]) -> io::Result
     if undo {
         fs::remove_file(path)?;
     }
-    println!("Moved {} file(s).", actions.len());
     Ok(())
 }
 

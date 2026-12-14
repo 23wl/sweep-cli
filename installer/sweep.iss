@@ -4,7 +4,8 @@
 
 [Setup]
 AppId=23wl.sweep-cli
-AppName=sweep-cli
+AppName=Sweep
+SetupIconFile=sweep.ico
 AppVersion={#AppVersion}
 AppPublisher=23wl
 AppPublisherURL=https://github.com/23wl/sweep-cli
@@ -27,8 +28,12 @@ Source: "..\target\release\sweep.exe"; DestDir: "{app}"; Flags: ignoreversion
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
 
 [Icons]
-Name: "{autoprograms}\Sweep CLI"; Filename: "{app}\sweep.exe"; WorkingDir: "%USERPROFILE%\Downloads"
-Name: "{autodesktop}\Sweep CLI"; Filename: "{app}\sweep.exe"; WorkingDir: "%USERPROFILE%\Downloads"; Tasks: desktopicon
+Name: "{autoprograms}\Sweep"; Filename: "{app}\sweep.exe"
+Name: "{autodesktop}\Sweep"; Filename: "{app}\sweep.exe"; Tasks: desktopicon
+
+[InstallDelete]
+Type: files; Name: "{autoprograms}\Sweep CLI.lnk"
+Type: files; Name: "{autodesktop}\Sweep CLI.lnk"
 
 [Code]
 const

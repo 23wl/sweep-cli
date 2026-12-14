@@ -5,6 +5,28 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+pub const DEFAULTS: &[(&str, &str)] = &[
+    (
+        "Images",
+        "png jpg jpeg gif bmp svg webp heic avif tif tiff ico raw",
+    ),
+    (
+        "Documents",
+        "txt pdf doc docx xls xlsx ppt pptx odt ods odp md csv rtf epub",
+    ),
+    ("Archives", "zip 7z rar tgz tar gz bz2 xz zst"),
+    ("Installers", "exe msi msix deb rpm dmg pkg apk appimage"),
+    (
+        "Code",
+        "rs py js ts jsx tsx go java kt cpp cs c h hpp html css sh ps1 rb php sql json toml yaml yml xml",
+    ),
+    (
+        "Media",
+        "mp4 mov mkv avi webm mp3 ogg flac wav aac m4a wmv m4v",
+    ),
+    ("Other", ""),
+];
+
 pub fn category(name: &str) -> Option<&'static str> {
     if name.starts_with('.') || name.is_empty() || Path::new(name).file_name()? != name {
         return None;
@@ -18,21 +40,18 @@ pub fn category(name: &str) -> Option<&'static str> {
         .unwrap_or_default()
         .to_str()?
         .to_ascii_lowercase();
-    Some(match ext.as_str() {
-        "tmp" | "crdownload" | "part" | "partial" | "download" => return None,
-        "png" | "jpg" | "jpeg" | "gif" | "bmp" | "svg" | "webp" | "heic" | "avif" | "tif"
-        | "tiff" | "ico" | "raw" => "Images",
-        "txt" | "pdf" | "doc" | "docx" | "xls" | "xlsx" | "ppt" | "pptx" | "odt" | "ods"
-        | "odp" | "md" | "csv" | "rtf" | "epub" => "Documents",
-        "zip" | "7z" | "rar" | "tgz" | "tar" | "gz" | "bz2" | "xz" | "zst" => "Archives",
-        "exe" | "msi" | "msix" | "deb" | "rpm" | "dmg" | "pkg" | "apk" | "appimage" => "Installers",
-        "rs" | "py" | "js" | "ts" | "jsx" | "tsx" | "go" | "java" | "kt" | "cpp" | "cs" | "c"
-        | "h" | "hpp" | "html" | "css" | "sh" | "ps1" | "rb" | "php" | "sql" | "json" | "toml"
-        | "yaml" | "yml" | "xml" => "Code",
-        "mp4" | "mov" | "mkv" | "avi" | "webm" | "mp3" | "ogg" | "flac" | "wav" | "aac" | "m4a"
-        | "wmv" | "m4v" => "Media",
-        _ => "Other",
-    })
+    if matches!(
+        ext.as_str(),
+        "tmp" | "crdownload" | "part" | "partial" | "download"
+    ) {
+        return None;
+    }
+    Some(
+        DEFAULTS
+            .iter()
+            .find(|(_, extensions)| extensions.split_whitespace().any(|e| e == ext))
+            .map_or("Other", |(folder, _)| folder),
+    )
 }
 
 pub fn metadata(path: &Path) -> io::Result<Option<Metadata>> {

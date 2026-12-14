@@ -8,3 +8,5 @@
 /test-data/
 /sandbox/
 *.local.toml
+
+sweep-rules.json

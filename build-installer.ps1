@@ -7,8 +7,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Cargo build failed.' }
 
     New-Item -ItemType Directory -Force -Path dist | Out-Null
-    Copy-Item target/release/sweep.exe dist/sweep-windows-x64.exe -Force
-    Write-Host 'Built dist/sweep-windows-x64.exe'
+    Copy-Item target/release/sweep.exe dist/sweep.exe -Force
+    Write-Host 'Built dist/sweep.exe'
 
     $compiler = (Get-Command iscc.exe -ErrorAction SilentlyContinue).Source
     if (-not $compiler) {
@@ -27,7 +27,7 @@ try {
         return
     }
 
-    $version = ((& ./target/release/sweep.exe --version) -split ' ')[1]
+    $version = (cargo metadata --no-deps --locked --format-version 1 | ConvertFrom-Json).packages[0].version
     if ($LASTEXITCODE -ne 0 -or -not $version) { throw 'Cannot read sweep version.' }
     & $compiler "/DAppVersion=$version" installer/sweep.iss
     if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }

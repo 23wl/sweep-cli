@@ -1,5 +1,9 @@
-#![forbid(unsafe_code)]
-mod interactive;
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#![deny(unsafe_code)]
+mod background;
+mod gui;
+#[cfg(windows)]
+mod tray;
 use clap::Parser;
 use std::{path::PathBuf, process::ExitCode};
 
@@ -7,7 +11,7 @@ use std::{path::PathBuf, process::ExitCode};
 #[command(
     version,
     about,
-    after_help = "Run sweep without arguments to open the interactive menu."
+    after_help = "Run sweep without arguments to open the desktop dashboard."
 )]
 struct Cli {
     /// Directory to scan (top level only)
@@ -29,13 +33,23 @@ struct Cli {
 
 fn main() -> ExitCode {
     if std::env::args_os().nth(1).is_none() {
-        return match interactive::run(&mut std::io::stdin().lock()) {
+        return match gui::launch() {
             Ok(()) => ExitCode::SUCCESS,
             Err(err) => {
-                eprintln!("Terminal error: {err}");
+                rfd::MessageDialog::new()
+                    .set_title("Sweep")
+                    .set_description(err.to_string())
+                    .show();
                 ExitCode::FAILURE
             }
         };
+    }
+    #[cfg(windows)]
+    #[allow(unsafe_code)]
+    // SAFETY: AttachConsole accepts this documented sentinel and no pointers.
+    unsafe {
+        use windows_sys::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
+        AttachConsole(ATTACH_PARENT_PROCESS);
     }
     let args = Cli::parse();
     match sweep::run(&args.path, args.by_date, args.undo, args.execute) {

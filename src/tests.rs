@@ -117,3 +117,56 @@ fn manifest_paths_are_restricted_to_single_names() {
         assert_eq!(category(name), None);
     }
 }
+
+#[test]
+fn custom_plan_survives_rule_removal_and_excludes_late_files() -> io::Result<()> {
+    let d = tempdir()?;
+    let root = d.path();
+    fs::write(root.join("game.JAR"), "new")?;
+    let mut rules = Rules::default();
+    rules.set(".Jar", "Mods")?;
+    let plan = Plan::scan(root, false, &rules)?;
+    assert_eq!(plan.rows().next().unwrap().1, Path::new("Mods/game.JAR"));
+    fs::write(root.join("late.jpg"), "late")?;
+    assert_eq!(plan.execute()?, 1);
+    assert!(root.join("late.jpg").exists());
+    rules.remove("jar");
+    assert_eq!(undo(root)?, 1);
+    assert!(root.join("game.JAR").exists());
+    Ok(())
+}
+
+#[test]
+fn unsafe_custom_folders_and_partial_overrides_are_rejected() {
+    let mut rules = Rules::default();
+    for folder in [
+        "..",
+        "C:/escape",
+        "a/b",
+        r"a\b",
+        ".hidden",
+        "NUL",
+        "COM1",
+        "",
+    ] {
+        assert!(rules.set("jar", folder).is_err());
+    }
+    for ext in ["tmp", "PART", "partial", "download", "crdownload"] {
+        assert!(rules.set(ext, "Mods").is_err());
+    }
+}
+
+#[test]
+fn stale_preview_cannot_overwrite_a_new_destination() -> io::Result<()> {
+    let d = tempdir()?;
+    let root = d.path();
+    fs::write(root.join("a.jpg"), "original")?;
+    let plan = Plan::scan(root, false, &Rules::default())?;
+    fs::create_dir(root.join("Images"))?;
+    fs::write(root.join("Images/a.jpg"), "late")?;
+    assert!(plan.execute().is_err());
+    assert_eq!(fs::read(root.join("Images/a.jpg"))?, b"late");
+    assert!(root.join("a.jpg").exists());
+    assert!(!root.join(LOG).exists());
+    Ok(())
+}
