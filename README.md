@@ -1,6 +1,6 @@
 # sweep
 
-Sort the top-level files in one folder by extension and optionally by modification month. **Every command previews changes unless you pass `--execute`**, including undo.
+Sort the top-level files in one folder by extension and optionally by modification month. Run `sweep` for the interactive menu or pass flags for a noninteractive command.
 
 ## Install
 
@@ -13,7 +13,28 @@ sweep --help
 
 For a preview without installing, use `cargo run -- --path ./Downloads`. Omit `--path` to scan the current directory. Check the working directory before executing, especially inside a source checkout.
 
-## Example
+## SWEEP-CLI interactive menu
+
+Double-click `sweep.exe` in Explorer or run `sweep` without arguments. The ASCII banner shows **SWEEP-CLI** with `developed by 23wl` centered below it.
+
+Paste a folder path using Explorer's **Copy as path**, type it, or press Enter for the current directory. Sweep strips surrounding double quotes and whitespace and asks again if the path is missing or points to a file. Check the displayed folder before choosing an action.
+
+| Key | Action |
+| --- | --- |
+| 1 | Preview & Sort by File Type (recommended) |
+| 2 | Preview & Sort by File Type + Date (`YYYY-MM` subfolders) |
+| 3 | Instant Sort by File Type |
+| 4 | Instant Sort by File Type + Date |
+| 5 | Undo Last Sweep using `.sweep-manifest.json` |
+| 6 | Exit |
+
+Type a number and press Enter. For options 1 and 2, enter **Y** to apply the displayed moves or **N** or Enter to cancel. New files that arrive during confirmation stay put. Options 3 through 5 run immediately without confirmation.
+
+Sweep shows how many files it previewed or moved, then pauses. Type **M** and press Enter to return to the menu for the same folder, or just press Enter to exit.
+
+## Direct CLI flags
+
+Any flag skips the menu. Use `--path DIR` to select a folder and `--by-date` for monthly grouping. Both sort and `--undo` preview by default. Use `--dry-run` to request that explicitly or `--execute` to apply changes. For scripts that previously ran bare `sweep`, use `sweep --dry-run`.
 
 ~~~sh
 sweep --path ./Downloads --by-date --dry-run
@@ -36,7 +57,7 @@ A photo modified in March 2026 goes to `Images/2026-03/photo.jpg` with `--by-dat
 
 ## Safety and recovery
 
-- Previews create no directories, locks or logs. Execution scans again, so changes between runs can affect the plan.
+- Previews create no directories, locks or logs. Separate CLI invocations scan again, so changes between runs can affect the plan. Sweep skips its own running executable.
 - Sweep skips subdirectories, dotfiles, symbolic links, non-Unicode filenames and partial downloads ending in `.crdownload`, `.part`, `.tmp`, `.partial` or `.download`. On Windows it also skips hidden files, system files and reparse points.
 - Occupied names become `photo_1.jpg`, `photo_2.jpg` and so on, including during undo. Moves require hard links on the same filesystem. Sweep creates the new link before removing the old name. A destination created after planning causes an error without overwriting it.
 - Use a trusted folder and avoid concurrent changes. Sweep checks file size and modification time before moving. These checks cannot detect all replacements. A changed file can block undo.

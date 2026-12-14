@@ -1,9 +1,14 @@
 #![forbid(unsafe_code)]
+mod interactive;
 use clap::Parser;
 use std::{path::PathBuf, process::ExitCode};
 
 #[derive(Parser)]
-#[command(version, about)]
+#[command(
+    version,
+    about,
+    after_help = "Run sweep without arguments to open the interactive menu."
+)]
 struct Cli {
     /// Directory to scan (top level only)
     #[arg(long, value_name = "DIR", default_value = ".")]
@@ -23,6 +28,15 @@ struct Cli {
 }
 
 fn main() -> ExitCode {
+    if std::env::args_os().nth(1).is_none() {
+        return match interactive::run(&mut std::io::stdin().lock()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                eprintln!("Terminal error: {err}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let args = Cli::parse();
     match sweep::run(&args.path, args.by_date, args.undo, args.execute) {
         Ok(()) => ExitCode::SUCCESS,

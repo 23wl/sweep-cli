@@ -71,6 +71,8 @@ fn available(
 }
 
 fn organize(root: &Path, dated: bool) -> io::Result<Vec<Action>> {
+    // Explorer may launch sweep.exe from the folder being organized.
+    let executable = std::env::current_exe()?.canonicalize()?;
     let mut entries = fs::read_dir(root)?.collect::<io::Result<Vec<_>>>()?;
     entries.sort_by_key(|item| item.file_name());
     let mut actions = Vec::new();
@@ -85,6 +87,11 @@ fn organize(root: &Path, dated: bool) -> io::Result<Vec<Action>> {
         }
         let m = item.metadata()?;
         if !m.is_file() || hidden_or_link(&m) {
+            continue;
+        }
+        if item.file_name() == executable.file_name().unwrap_or_default()
+            && item.path().canonicalize()? == executable
+        {
             continue;
         }
         let mut entry = Entry {
@@ -166,16 +173,50 @@ impl Drop for Lock {
     }
 }
 
+fn acquire_lock(root: &Path) -> io::Result<Lock> {
+    let path = root.join(".sweep.lock");
+    File::create_new(&path)
+        .map_err(|e| io::Error::new(e.kind(), format!("cannot create {path:?}: {e}")))?;
+    Ok(Lock(path))
+}
+
+fn display(actions: &[Action]) -> io::Result<()> {
+    for action in actions {
+        verify(action)?;
+        println!("{:?} -> {:?}", action.from, action.to);
+    }
+    Ok(())
+}
+
+/// Only apply the exact moves shown before confirmation, even if new files arrive.
+pub fn preview_sort(
+    root: &Path,
+    dated: bool,
+    confirm: impl FnOnce() -> io::Result<bool>,
+) -> io::Result<()> {
+    let actions = organize(root, dated)?;
+    display(&actions)?;
+    println!("Preview: {} file(s) to move.", actions.len());
+    if actions.is_empty() || !confirm()? {
+        println!("No files moved.");
+        return Ok(());
+    }
+    let _lock = acquire_lock(root)?;
+    for action in &actions {
+        action.entry.directory(root, dated, false)?;
+        verify(action)?;
+        if metadata(&action.to)?.is_some() {
+            return Err(io::Error::other(
+                "Destination changed. Please preview again.",
+            ));
+        }
+    }
+    apply(root, dated, false, &actions)
+}
+
 /// Preview or apply one top-level sweep or undo. Preview performs no writes.
 pub fn run(root: &Path, by_date: bool, undo: bool, execute: bool) -> io::Result<()> {
-    let _lock = if execute {
-        let path = root.join(".sweep.lock");
-        File::create_new(&path)
-            .map_err(|e| io::Error::new(e.kind(), format!("cannot create {path:?}: {e}")))?;
-        Some(Lock(path))
-    } else {
-        None
-    };
+    let _lock = execute.then(|| acquire_lock(root)).transpose()?;
     let path = root.join(LOG);
     let mut dated = by_date;
     let actions = if undo {
@@ -185,10 +226,7 @@ pub fn run(root: &Path, by_date: bool, undo: bool, execute: bool) -> io::Result<
     } else {
         organize(root, dated)?
     };
-    for action in &actions {
-        verify(action)?;
-        println!("{:?} -> {:?}", action.from, action.to);
-    }
+    display(&actions)?;
     if !execute {
         println!(
             "Preview: {} move(s). Use --execute to apply.",
@@ -196,10 +234,15 @@ pub fn run(root: &Path, by_date: bool, undo: bool, execute: bool) -> io::Result<
         );
         return Ok(());
     }
+    apply(root, dated, undo, &actions)
+}
+
+fn apply(root: &Path, dated: bool, undo: bool, actions: &[Action]) -> io::Result<()> {
+    let path = root.join(LOG);
     if !undo && !actions.is_empty() {
         // Refuse to replace an unrelated or malformed file at the log path.
         read_log(&path)?;
-        for action in &actions {
+        for action in actions {
             action.entry.directory(root, dated, true)?;
         }
         save(
@@ -211,7 +254,7 @@ pub fn run(root: &Path, by_date: bool, undo: bool, execute: bool) -> io::Result<
             },
         )?;
     }
-    for action in &actions {
+    for action in actions {
         action.entry.directory(root, dated, false)?;
         verify(action)?;
         // Unlike rename, link creation atomically fails if the target exists.
